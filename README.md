@@ -1,21 +1,26 @@
 # l3gd20h-spin 
 --------------
 
-This is a P8X32A/Propeller, P2X8C4M64P/Propeller 2 driver object for the ST L3GD20H 3DoF Gyroscope.
+This is a P8X32A/Propeller, P2X8C4M64P/Propeller 2 driver object for the ST L3G-family of 3DoF Gyroscopes.
 
 **IMPORTANT**: This software is meant to be used with the [spin-standard-library](https://github.com/avsa242/spin-standard-library) (P8X32A) or [p2-spin-standard-library](https://github.com/avsa242/p2-spin-standard-library) (P2X8C4M64P). Please install the applicable library first before attempting to use this code, otherwise you will be missing several files required to build the project.
 
 
 ## Salient Features
 
+* Compatible devices: L3G4200D, L3GD20H
 * I2C connection at up to 400kHz (default and alternate I2C address)
 * SPI (4-wire) connection at up to 4MHz (P1), ~6MHz (P2)
-* Read Gyroscope data (raw, or calculated in millionths of a degree per second)
+* Read Gyroscope data
+    * raw/ADC counts
+    * degree per second (millionths of)
 * Read flags for data ready or overrun
 * Set operation mode (power down, sleep, normal/active)
 * Set output data rate
-* Set high-pass filter freq for ODR, configure high-pass filter mode
-* Set interrupt mask (int1 & int2), active pin state, output type
+* High pass filtering
+    * set mode
+    * set filter freq for ODR
+* Set interrupt mask (int1 & int2), polarity/active pin state, output type
 * Enable individual axes
 
 
@@ -35,10 +40,10 @@ P2/SPIN2:
 
 | Processor | Language | Compiler               | Backend      | Status                |
 |-----------|----------|------------------------|--------------|-----------------------|
-| P1        | SPIN1    | FlexSpin (7.6.0)       | Bytecode     | OK                    |
-| P1        | SPIN1    | FlexSpin (7.6.0)       | Native/PASM  | OK                    |
-| P2        | SPIN2    | FlexSpin (7.6.0)       | NuCode       | Some runtime issues   |
-| P2        | SPIN2    | FlexSpin (7.6.0)       | Native/PASM2 | OK                    |
+| P1        | SPIN1    | FlexSpin (7.8.1)       | Bytecode     | OK                    |
+| P1        | SPIN1    | FlexSpin (7.8.1)       | Native/PASM  | OK                    |
+| P2        | SPIN2    | FlexSpin (7.8.1)       | NuCode       | OK                    |
+| P2        | SPIN2    | FlexSpin (7.8.1)       | Native/PASM2 | OK                    |
 
 (other versions or toolchains not listed are __not supported__, and _may or may not_ work)
 

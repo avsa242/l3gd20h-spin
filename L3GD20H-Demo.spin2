@@ -5,8 +5,8 @@
         * 3DoF data output
     Author:         Jesse Burt
     Started:        Jul 11, 2020
-    Updated:        Nov 14, 2025
-    Copyright (c) 2025 - See end of file for terms of use.
+    Updated:        Dec 17, 2026
+    Copyright (c) 2026 - See end of file for terms of use.
 ----------------------------------------------------------------------------------------------------
 }
 ' Uncomment one of the pairs of lines below for alternate connectivity options.
@@ -14,8 +14,8 @@
 ' NOTE: If using I2C, CS should be tied high.
 
 ' Uncomment the two lines below to use SPI
-'#define L3GD20H_SPI
-'#pragma exportdef(L3GD20H_SPI)
+'#define L3G_SPI
+'#pragma exportdef(L3G_SPI)
 
 CON
 
@@ -26,8 +26,8 @@ CON
 OBJ
 
     ser:    "com.serial.terminal.ansi" | SER_BAUD=2_000_000
-    sensor: "sensor.gyroscope.3dof.l3gd20h" | {I2C} SCL=9, SDA=10, I2C_FREQ=400_000, I2C_ADDR=0,...
-                                            {SPI} CS=8, SCK=9, MOSI=10, MISO=11, SPI_FREQ=1_000_000
+    sensor: "sensor.gyroscope.3dof.l3gd20h" | {I2C} SCL=1, SDA=2, I2C_FREQ=400_000, I2C_ADDR=0,...
+                                            {SPI} CS=0, SCK=1, MOSI=2, MISO=3, SPI_FREQ=1_000_000
     ' NOTE: When using I2C, I2C_ADDR can be 0, or any non-zero value to use the alternate address.
 
 
@@ -87,15 +87,20 @@ PUB setup()
     ser.strln(@"Serial terminal started")
 
     if ( sensor.start() )
-        ser.strln(@"L3GD20H driver started")
+        ser.str(@"L3G driver (")
+        if ( sensor._model == sensor.MODEL_L3GD20H )
+            ser.str(@"L3GD20H")
+        elseif ( sensor._model == sensor.MODEL_L3G4200D )
+            ser.str(@"L3G4200D")
+        ser.strln(@") started")
     else
-        ser.strln(@"L3GD20H driver failed to start - halting")
+        ser.strln(@"L3G driver failed to start - halting")
         repeat
 
 
 DAT
 {
-Copyright 2025 Jesse Burt
+Copyright 2026 Jesse Burt
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,

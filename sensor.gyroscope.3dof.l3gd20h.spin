@@ -1,11 +1,14 @@
 {
 ----------------------------------------------------------------------------------------------------
     Filename:       sensor.gyroscope.l3gd20h.spin
-    Description:    Driver for the ST L3GD20H 3DoF gyroscope
+    Description:    Driver for the ST L3G 3DoF gyroscopes
+        Supported models:
+        * L3G4200D
+        * L3GD20H
     Author:         Jesse Burt
     Started:        Jul 11, 2020
-    Updated:        Nov 14, 2025
-    Copyright (c) 2025 - See end of file for terms of use.
+    Updated:        Dec 17, 2026
+    Copyright (c) 2026 - See end of file for terms of use.
 ----------------------------------------------------------------------------------------------------
 }
 
@@ -13,9 +16,9 @@
 
 ' if the bytecode-based SPI engine is requested, make sure SPI-related code in the driver
 '    is enabled
-#ifdef L3GD20H_SPI_BC
-# ifndef L3GD20H_SPI
-#  define L3GD20H_SPI
+#ifdef L3G_SPI_BC
+# ifndef L3G_SPI
+#  define L3G_SPI
 # endif
 #endif
 
@@ -45,7 +48,7 @@ CON
 
     ' Scales and data rates used during calibration/bias/offset process
     CAL_XL_SCL      = 0
-    CAL_G_SCL       = 245
+    CAL_G_SCL       = 250
     CAL_M_SCL       = 0
     CAL_XL_DR       = 0
     CAL_G_DR        = 100
@@ -64,7 +67,7 @@ CON
     #0, POWERDOWN, SLEEP, NORMAL
 
     ' Interrupt pin active states
-    #0, INTLVL_LOW, INTLVL_HIGH
+    #0, INTLVL_HIGH, INTLVL_LOW
 
     ' Interrupt pin output type
     #0, INT_PP, INT_OD
@@ -81,37 +84,34 @@ CON
     #0, BYPASS, FIFO, STREAM, STREAM2FIFO, BYPASS2STREAM, #6, DYN_STREAM, BYPASS2FIFO
 
 
-    SLAVE_WR        = core.SLAVE_ADDR
-    SLAVE_RD        = core.SLAVE_ADDR|1
+    MODEL_L3GD20H   = core.DEVID_RESP_20H
+    MODEL_L3G4200D  = core.DEVID_RESP_4200
 
-    DEF_SCL         = 28
-    DEF_SDA         = 29
-    DEF_HZ          = 100_000
-    DEF_ADDR        = 0
     I2C_MAX_FREQ    = core.I2C_MAX_FREQ
 
 
 VAR
 
     long _CS
-    byte _addr_bits
+    byte _slave_addr, _addr_bits
+    byte _model
 
 
 OBJ
 
 { SPI? }
-#ifdef L3GD20H_SPI
+#ifdef L3G_SPI
 { decide: Bytecode SPI engine, or PASM? Default is PASM if BC isn't specified }
-# ifdef L3GD20H_SPI_BC
+# ifdef L3G_SPI_BC
     spi:    "com.spi.25khz.nocog"               ' BC SPI engine
 # else
     spi:    "com.spi.4mhz"                      ' PASM SPI engine
 # endif
 #else
 { no, not SPI - default to I2C }
-# define L3GD20H_I2C
+# define L3G_I2C
 { decide: Bytecode I2C engine, or PASM? Default is PASM if BC isn't specified }
-# ifdef L3GD20H_I2C_BC
+# ifdef L3G_I2C_BC
     i2c:    "com.i2c.nocog"                     ' BC I2C engine
 # else
     i2c:    "com.i2c"                           ' PASM I2C engine
@@ -125,35 +125,45 @@ PUB null()
 ' This is not a top-level object
 
 
-#ifdef L3GD20H_I2C
+#ifdef L3G_I2C
 
 PUB start(): status
 ' Start using default I/O configuration
     return startx(SCL, SDA, I2C_FREQ, I2C_ADDR)
 
 
-PUB startx(SCL_PIN, SDA_PIN, I2C_HZ, ADDR_BITS): status
+PUB startx(SCL_PIN, SDA_PIN, I2C_HZ, ADDR_BITS): status | id
 ' Start using custom I/O pins and I2C bus speed
     if ( lookdown(SCL_PIN: 0..31) and lookdown(SDA_PIN: 0..31) )
         if ( status := i2c.init(SCL_PIN, SDA_PIN, I2C_HZ) )
             time.msleep(1)                      ' wait for device startup
             { promote any non-zero value for ADDR_BITS to '1' }
             _addr_bits := ( ((ADDR_BITS) ? 1 : 0) ) << 1
-            if ( dev_id() == core.DEVID_RESP )  ' verify communication with device
+            if ( i2c.present(core.SLAVE_ADDR_4200 | _addr_bits) )
+                _slave_addr := core.SLAVE_ADDR_4200 | _addr_bits
+                id := dev_id()
+                if ( id == core.DEVID_RESP_4200 )
+                    _model := id
+                    return status
+            if ( i2c.present(core.SLAVE_ADDR_20H | _addr_bits) )
+                _slave_addr := core.SLAVE_ADDR_20H | _addr_bits
+                id := dev_id()
+                if ( id == core.DEVID_RESP_20H )
+                    _model := id
                     return status
     ' if this point is reached, something above failed
     ' Double check I/O pin assignments, connections, power
     ' Lastly - make sure you have at least one free core/cog
     return FALSE
 
-#elseifdef L3GD20H_SPI
+#elseifdef L3G_SPI
 
 PUB start(): status
 ' Start using default I/O configuration
     return startx(CS, SCK, MOSI, MISO, SPI_FREQ)
 
 
-PUB startx(CS_PIN, SCL_PIN, MOSI_PIN, MISO_PIN, SPI_HZ=1_000_000): status
+PUB startx(CS_PIN, SCL_PIN, MOSI_PIN, MISO_PIN, SPI_HZ=1_000_000): status | id
 ' Start using custom I/O pins
     if (    lookdown(CS_PIN: 0..31) and lookdown(SCL_PIN: 0..31) and ...
             lookdown(MOSI_PIN: 0..31) and lookdown(MISO_PIN: 0..31) )
@@ -162,7 +172,10 @@ PUB startx(CS_PIN, SCL_PIN, MOSI_PIN, MISO_PIN, SPI_HZ=1_000_000): status
             outa[_CS] := 1
             dira[_CS] := 1
             time.msleep(1)
-            if ( dev_id() == core.DEVID_RESP )  ' verify communication with device
+            id := dev_id()
+            if (    (id == core.DEVID_RESP_20H) or ...
+                    (id == core.DEVID_RESP_4200) )
+                _model := id
                 return status
     ' if this point is reached, something above failed
     ' Double check I/O pin assignments, connections, power
@@ -173,12 +186,13 @@ PUB startx(CS_PIN, SCL_PIN, MOSI_PIN, MISO_PIN, SPI_HZ=1_000_000): status
 
 PUB stop()
 ' Stop the driver
-#ifdef L3GD20H_I2C
+#ifdef L3G_I2C
     i2c.deinit()
-#elseifdef L3GD20H_SPI
+#elseifdef L3G_SPI
     spi.deinit()
     _CS := 0
 #endif
+    _model := 0
 
 
 PUB defaults()
@@ -190,7 +204,7 @@ PUB defaults()
     gyroaxisenabled(%111)
     gyro_data_rate(100)
     gyroopmode(POWERDOWN)
-    gyroscale(245)
+    gyroscale(250)
     highpassfilterenabled(FALSE)
     highpassfilterfreq(8_00)
     highpassfiltermode(HPF_NORMAL_RES)
@@ -207,7 +221,8 @@ PUB preset_active()
 '   * Normal (active) operating mode
     reset()
     gyro_opmode(NORMAL)
-    gyro_scale(245)                              ' already set at POR, but this
+    blk_updt_ena(true)
+    gyro_scale(250)                             ' already set at POR, but this
                                                 ' needs to be called to set
                                                 ' scaling value hub var
 
@@ -409,7 +424,7 @@ PUB gyro_opmode(md=-2): c | tmp_xyz
         other:
             tmp_xyz := c & core.XYZEN_BITS
             c := (c >> core.PD) & 1
-            case c                      ' check state of power md bit
+            case c                              ' check state of power md bit
                 0:                              ' power down
                     return POWERDOWN
                 1:                              ' normal md
@@ -423,18 +438,18 @@ PUB gyro_opmode(md=-2): c | tmp_xyz
 
 PUB gyro_scale(s=-2): c
 ' Set gyro full-scale range, in degrees per second
-'   Valid values: *245, 500, 2000
+'   Valid values: *250, 500, 2000
 '   Any other value polls the chip and returns the current setting
     c := readreg(core.CTRL4)
     case s
-        245, 500, 2000:
-            s := lookdownz(s: 245, 500, 2000) << core.FS
+        250, 500, 2000:
+            s := lookdownz(s: 250, 500, 2000) << core.FS
             _gres := lookupz(s >> core.FS: 8_750, 17_500, 70_000)
             s := ((c & core.FS_MASK) | s)
             writereg(core.CTRL4, s)
         other:
             c := (c >> core.FS) & core.FS_BITS
-            return lookupz(c: 245, 500, 2000)
+            return lookupz(c: 250, 500, 2000)
 
 
 PUB gyro_hpf_ena(hpf=-2): c
@@ -560,16 +575,16 @@ PUB int2_mask(msk=-2): c
 
 PUB int_polarity(p=-2): c
 ' Set active state for interrupts
-'   Valid values: *INTLVL_LOW (0), INTLVL_HIGH (1)
+'   Valid values: *INTLVL_HIGH (0), INTLVL_LOW (1)
 '   Any other value polls the chip and returns the current setting
     c := readreg(core.CTRL3)
     case p
         INTLVL_LOW, INTLVL_HIGH:
-            p := ((p ^ 1) & 1) << core.H_LACTIVE
+            p := (p & 1) << core.H_LACTIVE
             p := ((c & core.H_LACTIVE_MASK) | p)
             writereg(core.CTRL3, p)
         other:
-            return (((c >> core.H_LACTIVE) ^ 1) & 1)
+            return ( (c >> core.H_LACTIVE) & 1)
 
 
 PUB int_outp_type(t=-2): c
@@ -590,8 +605,9 @@ PUB int_outp_type(t=-2): c
 
 PUB reset() | tmp
 ' Perform soft-reset
-    tmp := (1 << core.SW_RES)
-    writereg(core.LOW_ODR, tmp)
+    if ( _model == MODEL_L3GD20H )              ' soft-reset only supported on the L3GD20H
+        tmp := (1 << core.SW_RES)
+        writereg(core.LOW_ODR, tmp)
 
 
 PUB temp_data(): t
@@ -605,28 +621,28 @@ PRI readreg(reg_nr, len=1, p_dest=0): v | cmd_pkt
         $0F, $20..$27, $2E..$39:
             p_dest := @v
         core.OUT_X_L:                           ' If reading from data regs,
-#ifdef L3GD20H_SPI
+#ifdef L3G_SPI
             reg_nr |= core.MS_SPI               '   set multi-byte read mode
-#elseifdef L3GD20H_I2C
+#elseifdef L3G_I2C
             reg_nr |= core.MS_I2C               '   same, for I2C
 #endif
         other:
             return
 
-#ifdef L3GD20H_SPI
+#ifdef L3G_SPI
     reg_nr |= core.R
     ' request read from reg_nr
     outa[_CS] := 0
         spi.wr_byte(reg_nr)
         spi.rdblock_lsbf(p_dest, len)
     outa[_CS] := 1
-#elseifdef L3GD20H_I2C
-    cmd_pkt.byte[0] := (SLAVE_WR | _addr_bits)
+#elseifdef L3G_I2C
+    cmd_pkt.byte[0] := _slave_addr
     cmd_pkt.byte[1] := reg_nr
     i2c.start()
         i2c.wrblock_lsbf(@cmd_pkt, 2)
         i2c.start()
-        i2c.wr_byte(SLAVE_RD | _addr_bits)
+        i2c.wr_byte(_slave_addr | 1)
         i2c.rdblock_lsbf(p_dest, len, TRUE)
     i2c.stop()
 #endif
@@ -636,17 +652,17 @@ PRI writereg(reg_nr, val) | cmd_pkt
 ' Write num_bytes to the slave device from the address stored in ptr_buff
     case reg_nr                                 ' validate reg #
         $20..$25, $2E, $30, $32..$39:
-#ifdef L3GD20H_SPI
+#ifdef L3G_SPI
             outa[_CS] := 0
             spi.wr_byte(reg_nr)
             spi.wrblock_lsbf(@val, 1)
             outa[_CS] := 1
-#elseifdef L3GD20H_I2C
-            cmd_pkt.byte[0] := (SLAVE_WR | _addr_bits)
+#elseifdef L3G_I2C
+            cmd_pkt.byte[0] := _slave_addr
             cmd_pkt.byte[1] := reg_nr
             i2c.start()
-            i2c.wrblock_lsbf(@cmd_pkt, 2)
-            i2c.wrblock_lsbf(@val, 1)
+                i2c.wrblock_lsbf(@cmd_pkt, 2)
+                i2c.wrblock_lsbf(@val, 1)
             i2c.stop()
 #endif
         other:
@@ -655,7 +671,7 @@ PRI writereg(reg_nr, val) | cmd_pkt
 
 DAT
 {
-Copyright 2025 Jesse Burt
+Copyright 2026 Jesse Burt
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,

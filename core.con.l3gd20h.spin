@@ -1,11 +1,11 @@
 {
 ----------------------------------------------------------------------------------------------------
     Filename:       core.con.l3gd20h.spin
-    Description:    L3GD20H-specific constants
+    Description:    L3G family-specific constants
     Author:         Jesse Burt
     Started:        Jul 11, 2020
-    Updated:        Jul 5, 2024
-    Copyright (c) 2024 - See end of file for terms of use.
+    Updated:        Dec 16, 2026
+    Copyright (c) 2026 - See end of file for terms of use.
 ----------------------------------------------------------------------------------------------------
 }
 
@@ -13,7 +13,8 @@ CON
 
 ' I2C
     I2C_MAX_FREQ        = 400_000
-    SLAVE_ADDR          = $6A << 1
+    SLAVE_ADDR_4200     = $68 << 1
+    SLAVE_ADDR_20H      = $6A << 1
     MS_I2C              = 1 << 7
 
 ' SPI
@@ -24,7 +25,8 @@ CON
 
 ' Register definitions
     WHO_AM_I            = $0F
-        DEVID_RESP      = $D7
+        DEVID_RESP_20H  = $d7
+        DEVID_RESP_4200 = $d3
 
     CTRL1               = $20
     CTRL1_MASK          = $FF
@@ -43,7 +45,7 @@ CON
     CTRL2               = $21
     CTRL2_MASK          = $FF
         EXTREN          = 7
-        LVLEN           = 6
+        LVLEN           = 6                     ' L3GD20H
         HPM             = 4
         HPCF            = 0
         HPM_BITS        = %11
@@ -83,7 +85,7 @@ CON
         BDU             = 7
         BLE             = 6
         FS              = 4
-        IMPEN           = 3
+        IMPEN           = 3                     ' L3GD20H
         ST              = 1
         SIM             = 0
         FS_BITS         = %11
@@ -193,7 +195,7 @@ CON
         WAIT_MASK       = (1 << WAIT) ^ IG_DURATION_MASK
         D_MASK          = (D_BITS << D) ^ IG_DURATION_MASK
 
-    LOW_ODR             = $39
+    LOW_ODR             = $39                   ' L3GD20H
     LOW_ODR_MASK        = $2D
         DRDY_HL         = 5
         I2C_DIS         = 3
@@ -211,7 +213,7 @@ PUB null()
 
 DAT
 {
-Copyright 2024 Jesse Burt
+Copyright 2026 Jesse Burt
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files (the "Software"), to deal in the Software without restriction,
